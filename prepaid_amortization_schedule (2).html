@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parent Company | Prepaid Amortization Schedule</title>
+<style>
+:root{font-family:Arial,Helvetica,sans-serif;color:#182230;background:#f4f6f9}
+*{box-sizing:border-box}body{margin:0;padding:24px}main{max-width:1400px;margin:auto}
+h1{margin:0;font-size:27px}.sub{color:#637083;margin:7px 0 22px}
+.panel,.kpi{background:white;border:1px solid #e1e6ed;border-radius:12px;padding:18px;margin-bottom:16px}
+.toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+label{display:block;font-size:12px;color:#596579;margin-bottom:5px}
+input,select,button{font:inherit;border:1px solid #cbd3df;border-radius:7px;padding:9px;background:white}
+input[type=number]{width:120px}input[type=text]{min-width:140px}
+button{cursor:pointer;background:#173e69;color:white;border-color:#173e69}
+button.secondary{background:white;color:#173e69}
+button.danger{background:white;color:#a12b35;border-color:#e2b8bc}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.kpi small{display:block;color:#637083;margin-bottom:8px}.kpi strong{font-size:24px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+h2{font-size:18px;margin:0 0 13px}h3{font-size:15px;margin:14px 0 8px}
+table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
+th,td{padding:9px 8px;border-bottom:1px solid #e7ebf0;text-align:right}
+th{background:#f0f3f7;color:#435066;font-weight:700}
+th:first-child,td:first-child{text-align:left}
+.total td{font-weight:700;background:#f3f6fa}
+.scroll{overflow:auto}
+.item{display:flex;gap:8px;align-items:end;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #edf0f4}
+.item:last-child{border-bottom:0}
+.item .field{display:flex;flex-direction:column}
+.item .field.type{flex:1;min-width:130px}
+.item .field.vendor{flex:1;min-width:140px}
+.item .field input{width:100%}
+.note{font-size:12px;color:#697586;line-height:1.5}
+.pill{display:inline-block;padding:4px 8px;border-radius:20px;background:#e9f1fa;color:#174a7c;font-size:11px}
+@media(max-width:800px){body{padding:12px}.grid,.cards{grid-template-columns:1fr}.kpi strong{font-size:21px}}
+</style>
+</head>
+<body><main>
+<header>
+  <h1>Prepaid Amortization Schedule</h1>
+  <div class="sub">Parent company consolidated reporting · Side-by-side subsidiary comparison</div>
+</header>
+<section class="panel">
+ <div class="toolbar">
+  <div><label for="year">Reporting year</label><input id="year" type="number" value="2027" min="2000" max="2100"></div>
+  <div><label for="period">Period view</label><select id="period"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annual</option></select></div>
+  <div><label for="filter">Expense type filter</label><select id="filter"><option value="all">All expense types</option></select></div>
+  <button id="add1">+ Add to Subsidiary 1</button><button id="add2">+ Add to Subsidiary 2</button>
+  <button class="secondary" id="export">Export CSV</button>
+ </div>
+ <p class="note">Edit the register below. Expense is recognized straight-line beginning in the selected start month. Monthly amounts are prorated evenly over the entered term; periods outside the reporting year are excluded from this year's expense.</p>
+</section>
+<section class="cards">
+ <div class="kpi"><small>Subsidiary 1 · annual expense</small><strong id="kpi1">$0.00</strong></div>
+ <div class="kpi"><small>Subsidiary 2 · annual expense</small><strong id="kpi2">$0.00</strong></div>
+ <div class="kpi"><small>Parent company · consolidated expense</small><strong id="kpitotal">$0.00</strong></div>
+</section>
+<section class="panel">
+ <h2>1. Prepaid expense register</h2>
+ <div id="register"></div>
+</section>
+<section class="panel">
+ <h2>2. Side-by-side expense by period</h2>
+ <div class="scroll"><table id="comparison"></table></div>
+ <p class="note">Each row shows the period expense for each subsidiary and the combined parent-company total. The selected expense type filter applies to this table and the chart.</p>
+</section>
+<section class="panel">
+ <h2>3. Subtotals by expense type and period</h2>
+ <div class="scroll"><table id="bytype"></table></div>
+ <p class="note">Each expense type is subtotaled independently for each subsidiary and consolidated across both subsidiaries. The grand total reconciles to the period comparison above.</p>
+</section>
+<section class="panel">
+ <h2>4. Monthly trend</h2>
+ <div class="scroll"><table id="trend"></table></div>
+</section>
+<section class="panel">
+ <h2>5. Accounting notes</h2>
+ <p class="note">Assumptions: straight-line amortization; full-month recognition; no residual value or mid-month proration. Parent-company total is the sum of the two subsidiary expenses, not a separate expense. Confirm accounting policy and period conventions before posting entries.</p>
+</section>
+</main>
+<script>
+const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
+let nextId=7;
+let items=[
+{id:1,sub:1,type:'Insurance',vendor:'Insurance Provider',amount:12000,term:12,start:0},
+{id:2,sub:1,type:'Software',vendor:'Software Provider',amount:6000,term:12,start:0},
+{id:3,sub:1,type:'Rent',vendor:'Property Owner',amount:24000,term:12,start:0},
+{id:4,sub:2,type:'Insurance',vendor:'Insurance Provider',amount:9000,term:12,start:0},
+{id:5,sub:2,type:'Software',vendor:'Software Provider',amount:3000,term:12,start:0},
+{id:6,sub:2,type:'Rent',vendor:'Property Owner',amount:18000,term:12,start:0}
+];
+const $=id=>document.getElementById(id);
+const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n||0);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const expense=(x,m)=>m>=x.start&&m<x.start+Math.max(1,x.term)?x.amount/Math.max(1,x.term):0;
+const types=()=>[...new Set(items.map(x=>x.type.trim()).filter(Boolean))].sort();
+const selected=()=> $('filter').value;
+const matches=x=>selected()==='all'||x.type===selected();
+const total=(sub,m)=>items.filter(x=>x.sub===sub&&matches(x)).reduce((s,x)=>s+expense(x,m),0);
+const totalYear=sub=>months.reduce((s,_,m)=>s+total(sub,m),0);
+function refreshFilter(){
+ const old=selected();$('filter').innerHTML='<option value="all">All expense types</option>'+types().map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
+ $('filter').value=types().includes(old)?old:'all';
+}
+function renderRegister(){
+ $('register').innerHTML=[1,2].map(sub=>`<h3>Subsidiary ${sub} <span class="pill">${money(items.filter(x=>x.sub===sub).reduce((s,x)=>s+x.amount,0))} prepaid balance</span></h3>`+
+ items.filter(x=>x.sub===sub).map(x=>`<div class="item">
+ <div class="field type"><label>Expense type</label><input type="text" data-id="${x.id}" data-key="type" value="${esc(x.type)}"></div>
+ <div class="field vendor"><label>Vendor / description</label><input type="text" data-id="${x.id}" data-key="vendor" value="${esc(x.vendor)}"></div>
+ <div class="field"><label>Prepaid amount ($)</label><input type="number" min="0" step=".01" data-id="${x.id}" data-key="amount" value="${x.amount}"></div>
+ <div class="field"><label>Term (months)</label><input type="number" min="1" step="1" data-id="${x.id}" data-key="term" value="${x.term}"></div>
+ <div class="field"><label>Start month</label><select data-id="${x.id}" data-key="start">${months.map((m,i)=>`<option value="${i}" ${i===x.start?'selected':''}>${m}</option>`).join('')}</select></div>
+ <button class="danger" data-remove="${x.id}">Remove</button>
+ </div>`).join('')||'<p class="note">No prepaid items entered.</p>').join('');
+ $('register').querySelectorAll('[data-id]').forEach(el=>el.addEventListener('change',()=>{
+  const x=items.find(v=>v.id===Number(el.dataset.id));const k=el.dataset.key;
+  x[k]=['amount','term','start'].includes(k)?Number(el.value):el.value;
+  if(k==='amount')x[k]=Math.max(0,x[k]);if(k==='term')x[k]=Math.max(1,x[k]);
+  refreshFilter();render();
+ }));
+ $('register').querySelectorAll('[data-remove]').forEach(b=>b.addEventListener('click',()=>{items=items.filter(x=>x.id!==Number(b.dataset.remove));refreshFilter();render()}));
+}
+function periods(){
+ const v=$('period').value;
+ if(v==='annual')return [{label:$('year').value,months:[0,1,2,3,4,5,6,7,8,9,10,11]}];
+ if(v==='quarterly')return [0,1,2,3].map(q=>({label:'Q'+(q+1),months:[q*3,q*3+1,q*3+2]}));
+ return months.map((m,i)=>({label:m,months:[i]}));
+}
+function renderComparison(){
+ const ps=periods();
+ let rows=ps.map(p=>{let a=p.months.reduce((s,m)=>s+total(1,m),0),b=p.months.reduce((s,m)=>s+total(2,m),0);return `<tr><td>${p.label}</td><td>${money(a)}</td><td>${money(b)}</td><td><b>${money(a+b)}</b></td></tr>`}).join('');
+ const a=totalYear(1),b=totalYear(2);
+ $('comparison').innerHTML=`<thead><tr><th>Period</th><th>Subsidiary 1</th><th>Subsidiary 2</th><th>Parent company total</th></tr></thead><tbody>${rows}<tr class="total"><td>Year-to-date total</td><td>${money(a)}</td><td>${money(b)}</td><td>${money(a+b)}</td></tr></tbody>`;
+}
+function renderByType(){
+ const ps=periods();let out='<thead><tr><th>Expense type / period</th>'+ps.map(p=>`<th>${p.label} · Sub 1</th><th>${p.label} · Sub 2</th><th>${p.label} · Parent</th>`).join('')+'</tr></thead><tbody>';
+ types().filter(t=>selected()==='all'||t===selected()).forEach(t=>{
+  out+=`<tr><td><b>${esc(t)}</b></td>`+ps.map(p=>{
+   const calc=sub=>p.months.reduce((s,m)=>s+items.filter(x=>x.sub===sub&&x.type===t).reduce((v,x)=>v+expense(x,m),0),0);
+   const a=calc(1),b=calc(2);return `<td>${money(a)}</td><td>${money(b)}</td><td><b>${money(a+b)}</b></td>`;
+  }).join('')+'</tr>';
+ });
+ out+=`<tr class="total"><td>Grand total</td>`+ps.map(p=>{let a=p.months.reduce((s,m)=>s+total(1,m),0),b=p.months.reduce((s,m)=>s+total(2,m),0);return `<td>${money(a)}</td><td>${money(b)}</td><td>${money(a+b)}</td>`}).join('')+'</tr></tbody>';
+ $('bytype').innerHTML=out;
+}
+function renderTrend(){
+ $('trend').innerHTML='<thead><tr><th>Month</th><th>Subsidiary 1</th><th>Subsidiary 2</th><th>Parent total</th></tr></thead><tbody>'+months.map((m,i)=>{let a=total(1,i),b=total(2,i),max=Math.max(1,...months.map((_,j)=>total(1,j)+total(2,j)));return `<tr><td>${m}</td><td>${money(a)}</td><td>${money(b)}</td><td><b>${money(a+b)}</b><div style="height:5px;background:#e9edf3;border-radius:5px;margin-top:5px"><div style="height:5px;width:${(a+b)/max*100}%;background:#3976ad;border-radius:5px"></div></div></td></tr>`}).join('')+'</tbody>';
+}
+function render(){
+ $('kpi1').textContent=money(totalYear(1));$('kpi2').textContent=money(totalYear(2));$('kpitotal').textContent=money(totalYear(1)+totalYear(2));
+ renderRegister();renderComparison();renderByType();renderTrend();
+}
+function add(sub){items.push({id:nextId++,sub,type:'New expense',vendor:'',amount:0,term:12,start:0});refreshFilter();render()}
+$('add1').onclick=()=>add(1);$('add2').onclick=()=>add(2);
+$('period').onchange=renderComparisonAndType; $('year').onchange=renderComparisonAndType; $('filter').onchange=renderComparisonAndType;
+function renderComparisonAndType(){renderComparison();renderByType();renderTrend();$('kpi1').textContent=money(totalYear(1));$('kpi2').textContent=money(totalYear(2));$('kpitotal').textContent=money(totalYear(1)+totalYear(2))}
+$('export').onclick=()=>{
+ const rows=[['Period','Expense type','Subsidiary 1','Subsidiary 2','Parent total']];
+ months.forEach((m,i)=>{const ts=selected()==='all'?types():[selected()];ts.forEach(t=>{let a=items.filter(x=>x.sub===1&&x.type===t).reduce((s,x)=>s+expense(x,i),0),b=items.filter(x=>x.sub===2&&x.type===t).reduce((s,x)=>s+expense(x,i),0);rows.push([m,t,a.toFixed(2),b.toFixed(2),(a+b).toFixed(2)])})});
+ const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+ const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='prepaid_amortization_'+$('year').value+'.csv';a.click();URL.revokeObjectURL(url);
+};
+refreshFilter();render();
+</script></body></html>
